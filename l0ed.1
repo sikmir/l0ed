@@ -1,0 +1,202 @@
+.Dd December 25, 2026
+.Dt L0ED 1
+.Os
+.Sh NAME
+.Nm l0ed
+.Nd edit OpenStreetMap data as Level0L text
+.Sh SYNOPSIS
+.Nm
+.Op Fl r
+.Op Fl m Ar comment
+.Op Ar what ...
+.Nm
+.Cm add
+.Op Fl r
+.Ar what ...
+.Nm
+.Cm conflicts | revert | validate | osc | osm | cat | clear
+.Nm
+.Cm upload
+.Op Fl m Ar comment
+.Nm
+.Cm login | logout | version
+.Sh DESCRIPTION
+.Nm
+is the Level0 editor for the terminal.
+It downloads OpenStreetMap objects into a session, opens the session as
+Level0L text in an editor, validates the result and uploads it as a
+changeset.
+.Pp
+Without a command,
+.Nm
+adds
+.Ar what
+to the session, if given, and runs the editor.
+When the editor exits the text is validated and the changes are counted,
+then
+.Nm
+asks whether to upload, edit again, show the osmChange or quit.
+Upload asks for the changeset comment.
+Quitting keeps the session; running
+.Nm
+again continues it.
+A successful upload empties the session.
+.Pp
+.Ar what
+is one of:
+.Bl -tag -width Ds
+.It Ar n54,w33,r7
+Objects by type and id; also written
+.Ar node 54
+or
+.Ar way/33 .
+A
+.Sq \&!
+suffix downloads a way or relation with its members, a leading
+.Sq \&!
+does it for all.
+A
+.Sq *
+suffix adds the parent ways and relations.
+.Ar n54.3
+is version 3,
+.Ar c123
+the contents of changeset 123.
+.It Ar URL
+An openstreetmap.org object, changeset or map URL, an API URL or an
+Overpass
+.Pa interpreter?data=
+URL.
+A map URL downloads a small box around its centre.
+.It Ar lat,lon
+A small box around the point.
+.It Ar file
+An OSM XML or osmChange file.
+.El
+.Pp
+The options are:
+.Bl -tag -width Ds
+.It Fl r
+Replace the session instead of adding to it.
+.It Fl m Ar comment
+The changeset comment.
+Without it, the comment tag of the changeset block is used.
+.El
+.Pp
+The commands are:
+.Bl -tag -width Ds
+.It Cm add
+Add to the session without editing.
+.It Cm conflicts
+Download the current versions of modified objects.
+Objects not edited are updated; edited ones become conflicts.
+.It Cm revert
+Undo the changes to downloaded objects.
+.It Cm validate
+Print validation messages; exit 1 on errors.
+.It Cm upload
+Validate and upload the session.
+.It Cm osc , Cm osm , Cm cat
+Print the osmChange, a JOSM OSM XML file or the session text.
+.It Cm clear
+Empty the session.
+.It Cm login
+Log in with OAuth 2: open the printed URL, authorize and paste the code.
+.It Cm logout
+Remove the saved token.
+.It Cm version
+Print the version.
+.El
+.Sh LEVEL0L
+.Bd -literal -offset indent
+changeset
+  source = survey
+
+node 1831881213: 54.0900666, 12.2539381
+  name = Neu Broderstorf
+
+way 26659127
+  highway = unclassified
+  nd 292403538
+  nd -1
+
+relation 56688
+  type = route
+  wy 4579143 forward
+
+node -1: 54.09, 12.25
+-node 346364767
+.Ed
+.Pp
+Objects start with a header at the beginning of a line:
+type, id and, for nodes, coordinates.
+New objects have a negative id or none; a
+.Sq -
+before the header deletes the object.
+Tags are
+.Ql key = value ;
+.Sq =
+in keys is written
+.Ql \e= .
+Way nodes are
+.Ql nd Ar id ,
+relation members
+.Ql nd|wy|rel Ar id Op Ar role .
+Lines starting with
+.Sq #
+are comments, as is the rest of a header or member line after
+.Sq # .
+A
+.Sq \&!
+before a header marks a conflict: the user's version is in the comment
+above, the server version below.
+Merge them and remove the
+.Sq \&! .
+.Pp
+Errors such as unresolved conflicts, nodes without coordinates, ways
+with fewer than two nodes, duplicate tags, unparsable lines, references
+to missing or deleted objects and exceeded API limits block the upload.
+Messages are printed as
+.Ql file:line: error: text .
+.Sh ENVIRONMENT
+.Bl -tag -width Ds
+.It Ev L0ED_API
+The API URL, by default
+.Lk https://api.openstreetmap.org/api/0.6/ .
+.It Ev L0ED_TOKEN
+The OAuth token, instead of the saved one.
+.It Ev L0ED_CLIENT_ID
+The OAuth application id; needed for servers other than
+openstreetmap.org.
+.It Ev VISUAL , Ev EDITOR
+The editor, by default
+.Xr vi 1 .
+Known editors are opened at the line of the first error.
+.It Ev XDG_STATE_HOME , Ev XDG_CONFIG_HOME
+Where the session and the token are kept.
+.El
+.Sh FILES
+.Bl -tag -width Ds -compact
+.It Pa $XDG_STATE_HOME/l0ed/session.l0l
+The session text.
+.It Pa $XDG_STATE_HOME/l0ed/base.json
+The downloaded objects, to find what changed.
+.It Pa $XDG_CONFIG_HOME/l0ed/token-HOST
+The OAuth token for the API host.
+.El
+.Sh EXIT STATUS
+.Ex -std
+.Sh EXAMPLES
+Fix a tag of a node and a way:
+.Dl $ l0ed n1831881213,w26659127
+.Pp
+Download a way with its nodes, add the area around a point:
+.Dl $ l0ed add w26659127! 54.09,12.25
+.Pp
+Upload from a script:
+.Dl $ l0ed upload -m \(dqFix opening hours\(dq
+.Sh SEE ALSO
+.Lk https://wiki.openstreetmap.org/wiki/Level0L
+.Sh AUTHORS
+.An Nikolay Korotkiy .
+Level0 and Level0L are by Ilya Zverev.

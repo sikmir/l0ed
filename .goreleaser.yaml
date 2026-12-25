@@ -1,0 +1,24 @@
+version: 2
+
+builds:
+  - env:
+      - CGO_ENABLED=0
+    targets:
+      - linux_amd64_v1
+      - darwin_arm64
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{ .Version }}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - formats: [binary]
+    name_template: "{{ .Binary }}-{{ .Os }}-{{ .Arch }}"
+
+checksum:
+  name_template: SHA256SUMS
+
+# Release notes come from CHANGELOG.md, see .github/workflows/release.yml.
+changelog:
+  disable: true
