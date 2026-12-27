@@ -86,3 +86,47 @@ func TestRunEmptyArea(t *testing.T) {
 		t.Error("failed download not reported")
 	}
 }
+
+func TestFileArgs(t *testing.T) {
+	for _, c := range []struct {
+		prog string
+		line int
+		want string
+	}{
+		{"vim", 3, "+3 f"},
+		{"/usr/bin/nvim", 3, "+3 f"},
+		{"vim", 0, "f"},
+		{"notepad", 3, "f"},
+		{"Notepad++.exe", 3, "-n3 f"},
+		{"code.cmd", 3, "--goto f:3"},
+		{"subl", 3, "f:3"},
+	} {
+		if got := strings.Join(fileArgs(c.prog, "f", c.line), " "); got != c.want {
+			t.Errorf("fileArgs(%q, %d) = %q, want %q", c.prog, c.line, got, c.want)
+		}
+	}
+}
+
+func TestSplitCommand(t *testing.T) {
+	dir := t.TempDir()
+	spaced := filepath.Join(dir, "my editor.exe")
+	os.WriteFile(spaced, []byte("#!/bin/sh\n"), 0o755)
+	for in, want := range map[string]string{
+		"notepad":                              "notepad",
+		"code --wait":                          "code|--wait",
+		`"C:\Program Files\ed.exe" -multiInst`: `C:\Program Files\ed.exe|-multiInst`,
+		spaced:                                 spaced,
+	} {
+		if got := strings.Join(splitCommand(in), "|"); got != want {
+			t.Errorf("splitCommand(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestBOM(t *testing.T) {
+	var s Session
+	s.SetText("\ufeff# x\n")
+	if s.Text != "# x\n" {
+		t.Errorf("%q", s.Text)
+	}
+}

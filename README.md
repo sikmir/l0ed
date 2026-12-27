@@ -122,7 +122,7 @@ and set `L0ED_CLIENT_ID` to its client id.
 | `L0ED_API` | API URL, default `https://api.openstreetmap.org/api/0.6/`; for testing use `https://master.apis.dev.openstreetmap.org/api/0.6/` |
 | `L0ED_TOKEN` | token, instead of the file |
 | `L0ED_CLIENT_ID` | OAuth application id for `login`, overrides the built-in one |
-| `VISUAL`, `EDITOR` | the editor, default `vi`; vi, nano, emacs and others are opened at the first error |
+| `VISUAL`, `EDITOR` | the editor, default `vi` (Notepad on Windows); vi, nano, emacs, Notepad++, VS Code and others are opened at the first error |
 
 Validation messages are `file:line: error: text`, so editors can jump to them.
 
@@ -134,8 +134,14 @@ or, with the man page:
 
     make && make install    # PREFIX=/usr/local
 
-Go 1.22 or newer, no dependencies. l0ed runs on Unix-like systems (it
-starts the editor through `sh`).
+Go 1.22 or newer, no dependencies.
+
+On Windows, download `l0ed-windows-amd64.exe` from the releases, rename it
+to `l0ed.exe` and put it in a folder on `PATH`. It opens Notepad unless
+`EDITOR` names another editor, e.g. `set EDITOR=code --wait` or
+`set EDITOR=C:\Program Files\Notepad++\notepad++.exe` (quote the path if
+arguments follow it). The session is kept in `%LocalAppData%\l0ed`, the
+token in `%AppData%\l0ed`.
 
 ## License
 

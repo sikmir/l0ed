@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"runtime/debug"
 	"strconv"
 	"strings"
@@ -66,6 +67,10 @@ func main() {
 func stateDir() (string, error) {
 	if d := os.Getenv("XDG_STATE_HOME"); d != "" {
 		return filepath.Join(d, "l0ed"), nil
+	}
+	if runtime.GOOS == "windows" {
+		d, err := os.UserCacheDir() // %LocalAppData%
+		return filepath.Join(d, "l0ed"), err
 	}
 	home, err := os.UserHomeDir()
 	return filepath.Join(home, ".local", "state", "l0ed"), err
@@ -214,25 +219,84 @@ func upload(s *Session, c *Client, r *Report, comment string) error {
 }
 
 // Editors known to take "+LINE file".
-var lineEditors = map[string]bool{"vi": true, "vim": true, "nvim": true, "nano": true,
+var lineEditors = map[string]bool{"vi": true, "vim": true, "gvim": true, "nvim": true, "nano": true,
 	"emacs": true, "mg": true, "kak": true, "micro": true, "joe": true, "ne": true, "mcedit": true}
 
-func runEditor(path string, line int) error {
+// fileArgs returns the arguments that open path in the editor prog, at line
+// if the editor is known to take one.
+func fileArgs(prog, path string, line int) []string {
+	if line <= 0 {
+		return []string{path}
+	}
+	name := strings.ToLower(filepath.Base(prog))
+	switch filepath.Ext(name) {
+	case ".exe", ".cmd", ".bat":
+		name = strings.TrimSuffix(name, filepath.Ext(name))
+	}
+	n := strconv.Itoa(line)
+	switch {
+	case lineEditors[name]:
+		return []string{"+" + n, path}
+	case name == "notepad++":
+		return []string{"-n" + n, path}
+	case name == "code" || name == "codium" || name == "code-insiders":
+		return []string{"--goto", path + ":" + n}
+	case name == "subl":
+		return []string{path + ":" + n}
+	}
+	return []string{path}
+}
+
+// splitCommand splits a Windows editor command: the program, quoted or
+// not (an unquoted path may contain spaces), then its arguments.
+func splitCommand(s string) []string {
+	s = strings.TrimSpace(s)
+	if strings.HasPrefix(s, `"`) {
+		if i := strings.Index(s[1:], `"`); i >= 0 {
+			return append([]string{s[1 : i+1]}, strings.Fields(s[i+2:])...)
+		}
+	}
+	if strings.ContainsAny(s, " \t") {
+		if _, err := exec.LookPath(s); err == nil {
+			return []string{s}
+		}
+	}
+	return strings.Fields(s)
+}
+
+func runEditor(in *bufio.Reader, path string, line int) error {
 	ed := os.Getenv("VISUAL")
-	if ed == "" {
+	if strings.TrimSpace(ed) == "" {
 		ed = os.Getenv("EDITOR")
 	}
-	if ed == "" {
+	if strings.TrimSpace(ed) == "" {
 		ed = "vi"
+		if runtime.GOOS == "windows" {
+			ed = "notepad"
+		}
 	}
-	args := []string{path}
-	if f := strings.Fields(ed); line > 0 && len(f) > 0 && lineEditors[filepath.Base(f[0])] {
-		args = []string{"+" + strconv.Itoa(line), path}
+	var cmd *exec.Cmd
+	if runtime.GOOS == "windows" {
+		// No sh on Windows, and it would eat the backslashes of paths.
+		f := splitCommand(ed)
+		cmd = exec.Command(f[0], append(f[1:], fileArgs(f[0], path, line)...)...)
+	} else {
+		f := strings.Fields(ed)
+		cmd = exec.Command("sh", append([]string{"-c", ed + ` "$@"`, ed}, fileArgs(f[0], path, line)...)...)
 	}
-	cmd := exec.Command("sh", append([]string{"-c", ed + ` "$@"`, ed}, args...)...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	before, _ := os.Stat(path)
+	start := time.Now()
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("editor %q: %w", ed, err)
+	}
+	// Some Windows editors (Notepad with tabs, code without --wait) hand the
+	// file to a running window and return at once.
+	if runtime.GOOS == "windows" && time.Since(start) < 2*time.Second {
+		after, err := os.Stat(path)
+		if err == nil && before != nil && after.ModTime().Equal(before.ModTime()) && after.Size() == before.Size() {
+			ask(in, "Press Enter when the file is saved. ")
+		}
 	}
 	return nil
 }
@@ -255,7 +319,7 @@ func edit(s *Session, c *Client, in *bufio.Reader, comment string) error {
 		if err := s.Save(); err != nil {
 			return err
 		}
-		if err := runEditor(s.TextPath(), line); err != nil {
+		if err := runEditor(in, s.TextPath(), line); err != nil {
 			return err
 		}
 		b, err := os.ReadFile(s.TextPath())

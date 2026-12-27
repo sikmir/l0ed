@@ -54,6 +54,7 @@ func Open(dir, api string) (*Session, error) {
 func (s *Session) TextPath() string { return filepath.Join(s.dir, "session.l0l") }
 
 func (s *Session) SetText(t string) {
+	t = strings.TrimPrefix(t, "\ufeff") // a BOM, as Notepad may write
 	s.Text = t
 	s.user, s.issues = Parse(t)
 }
