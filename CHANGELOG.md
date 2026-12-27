@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.1 (2026-12-27)
 
 - Windows build (`l0ed-windows-amd64.exe`) in the release assets.
 - On Windows the editor is started without `sh`, Notepad by default; the
